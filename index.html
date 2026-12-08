@@ -1,0 +1,1155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Border Collie Park Fetch — Pseudo-3D Game</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #141916;
+      color: #f4f6f4;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      padding: 16px;
+      user-select: none;
+    }
+    .game-shell {
+      width: 100%;
+      max-width: 960px;
+      background: #1d2420;
+      border: 1px solid #303b34;
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 24px 48px rgba(0, 0, 0, 0.45);
+    }
+    .canvas-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 2 / 1;
+      border-bottom: 1px solid #303b34;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: crosshair;
+    }
+    .pause-btn {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(29, 36, 32, 0.86);
+      color: #f4f6f4;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .pause-btn:hover { background: rgba(45, 56, 50, 0.95); }
+    .hud-bar {
+      display: flex;
+      justify-content: space-around;
+      padding: 12px 16px;
+      border-bottom: 1px solid #303b34;
+      background: #181f1b;
+    }
+    .hud-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+    .hud-label {
+      font-size: 11px;
+      color: #9ca8a0;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .hud-val {
+      font-size: 15px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+    .controls {
+      padding: 18px 20px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 16px 24px;
+      align-items: end;
+    }
+    .ctrl-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .ctrl-label {
+      font-size: 12px;
+      font-weight: 500;
+      color: #b4c0b8;
+      display: flex;
+      justify-content: space-between;
+    }
+    .toy-btns {
+      display: flex;
+      gap: 6px;
+    }
+    .toy-btn {
+      flex: 1;
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid #35423a;
+      background: #252e29;
+      color: #d7e0da;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .toy-btn.active {
+      background: #d97706;
+      border-color: #f59e0b;
+      color: #ffffff;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: #d97706;
+      cursor: pointer;
+    }
+    select {
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid #35423a;
+      background: #252e29;
+      color: #f4f6f4;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .action-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .param-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+      flex: 1;
+    }
+    .badge {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: #28322c;
+      border: 1px solid #38463e;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      color: #fde68a;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .py-snippet {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10px;
+      color: #8f9c94;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .throw-btn {
+      padding: 8px 16px;
+      border-radius: 8px;
+      border: none;
+      background: #d97706;
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .throw-btn:hover { background: #b45309; }
+  </style>
+</head>
+<body>
+  <div class="game-shell">
+    <div class="canvas-wrap">
+      <canvas id="parkCanvas" aria-label="Pseudo-3D brown and white Border Collie park fetch game"></canvas>
+      <div id="pauseBtn" role="button" tabindex="0" class="pause-btn" aria-label="Pause or Play">||</div>
+    </div>
+    <div class="hud-bar">
+      <div class="hud-item">
+        <span class="hud-label">Fetches</span>
+        <span id="hudScore" class="hud-val">0</span>
+      </div>
+      <div class="hud-item">
+        <span class="hud-label">Throw dist</span>
+        <span id="hudDist" class="hud-val">0.0 m</span>
+      </div>
+      <div class="hud-item">
+        <span class="hud-label">Border Collie</span>
+        <span id="hudStatus" class="hud-val">Click lawn</span>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="ctrl-group">
+        <span class="ctrl-label">Toy</span>
+        <div class="toy-btns" id="toyBtns">
+          <div role="button" tabindex="0" class="toy-btn" data-toy="ball">Ball</div>
+          <div role="button" tabindex="0" class="toy-btn" data-toy="frisbee">Frisbee</div>
+          <div role="button" tabindex="0" class="toy-btn" data-toy="stick">Stick</div>
+        </div>
+      </div>
+      <div class="ctrl-group">
+        <span class="ctrl-label"><span>Throw power</span><span id="powerLabel">65%</span></span>
+        <div id="powerTrack" style="position:relative;height:20px;display:flex;align-items:center;cursor:pointer;">
+          <div style="width:100%;height:6px;border-radius:999px;background:#35423a;overflow:hidden;">
+            <div id="powerFill" style="height:100%;width:56.25%;background:#d97706;"></div>
+          </div>
+        </div>
+      </div>
+      <div class="ctrl-group">
+        <span class="ctrl-label">Diffusion preset</span>
+        <div id="presetCycle" role="button" tabindex="0" class="toy-btn" style="text-align:left;display:flex;justify-content:space-between;align-items:center;">
+          <span id="presetText">Balanced (28 steps)</span>
+          <span style="font-size:10px;opacity:0.75;">▼</span>
+        </div>
+      </div>
+      <div class="action-row">
+        <div class="param-stack">
+          <span id="paramBadge" class="badge">steps=28, cfg=7.5, σ=0.18, seed=4208, str=0.72</span>
+          <code id="pySnippet" class="py-snippet">pipe(prompt="brown and white border collie with orange eyes in park, golden hour", num_inference_steps=28, guidance_scale=7.5, strength=0.72, eta=0.18, seed=4208)</code>
+        </div>
+        <div id="throwBtn" role="button" tabindex="0" class="throw-btn">Throw toy</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const WORLD_HALF_W = 14;
+      const WORLD_Z_MIN = 3.0;
+      const WORLD_Z_MAX = 36.0;
+      const CAMERA_HEIGHT = 4.2;
+      const CAMERA_Z = -3.8;
+
+      const OBSTACLES = [
+        { id: 1, x: -7.5, z: 12.5, radius: 1.05, kind: "tree", height: 5.4, tint: "#2f6f3e" },
+        { id: 2, x: 8.2, z: 16.0, radius: 1.15, kind: "tree", height: 6.0, tint: "#285e36" },
+        { id: 3, x: -3.2, z: 21.5, radius: 1.35, kind: "bench", height: 1.25, tint: "#8c5230" },
+        { id: 4, x: 4.5, z: 10.5, radius: 0.55, kind: "hydrant", height: 1.15, tint: "#d6382b" },
+        { id: 5, x: 0.8, z: 27.5, radius: 1.25, kind: "tree", height: 5.8, tint: "#347843" },
+        { id: 6, x: -9.5, z: 24.5, radius: 1.1, kind: "bush", height: 1.4, tint: "#3d8b4d" },
+        { id: 7, x: 9.8, z: 26.5, radius: 1.2, kind: "bush", height: 1.5, tint: "#357c44" }
+      ];
+
+      let toyKind = "ball";
+      let throwPower = 65;
+      let diffusionPreset = "balanced";
+      let isPlaying = true;
+      let diffusion = { steps: 28, guidance: 7.5, noise: 0.18, seed: 4208, strength: 0.72 };
+
+      const canvas = document.getElementById("parkCanvas");
+      const ctx = canvas.getContext("2d");
+      const pauseBtn = document.getElementById("pauseBtn");
+      const hudScore = document.getElementById("hudScore");
+      const hudDist = document.getElementById("hudDist");
+      const hudStatus = document.getElementById("hudStatus");
+      const powerTrack = document.getElementById("powerTrack");
+      const powerFill = document.getElementById("powerFill");
+      const powerLabel = document.getElementById("powerLabel");
+      const presetCycle = document.getElementById("presetCycle");
+      const presetText = document.getElementById("presetText");
+      const paramBadge = document.getElementById("paramBadge");
+      const pySnippet = document.getElementById("pySnippet");
+      const throwBtn = document.getElementById("throwBtn");
+      const toyButtons = Array.from(document.querySelectorAll(".toy-btn[data-toy]"));
+
+      const PRESET_ORDER = ["balanced", "crisp", "dreamy", "custom"];
+      const PRESET_LABELS = {
+        balanced: "Balanced (28 steps)",
+        crisp: "High guidance (40 steps)",
+        dreamy: "Low noise (18 steps)",
+        custom: "Custom latent"
+      };
+
+      function applyPreset(preset) {
+        diffusionPreset = preset;
+        presetText.textContent = PRESET_LABELS[preset] || PRESET_LABELS.balanced;
+        if (preset === "crisp") {
+          diffusion = { steps: 40, guidance: 9.0, noise: 0.08, seed: 8192, strength: 0.88 };
+          paramBadge.textContent = "steps=40, cfg=9.0, σ=0.08, seed=8192, str=0.88";
+          pySnippet.textContent = 'pipe(prompt="brown and white border collie with orange eyes in park, golden hour", num_inference_steps=40, guidance_scale=9.0, strength=0.88, eta=0.08, seed=8192)';
+        } else if (preset === "dreamy") {
+          diffusion = { steps: 18, guidance: 5.0, noise: 0.35, seed: 1337, strength: 0.54 };
+          paramBadge.textContent = "steps=18, cfg=5.0, σ=0.35, seed=1337, str=0.54";
+          pySnippet.textContent = 'pipe(prompt="brown and white border collie with orange eyes in park, golden hour", num_inference_steps=18, guidance_scale=5.0, strength=0.54, eta=0.35, seed=1337)';
+        } else if (preset === "custom") {
+          diffusion = { steps: 34, guidance: 8.2, noise: 0.12, seed: 9410, strength: 0.80 };
+          paramBadge.textContent = "steps=34, cfg=8.2, σ=0.12, seed=9410, str=0.80";
+          pySnippet.textContent = 'pipe(prompt="brown and white border collie with orange eyes in park, golden hour", num_inference_steps=34, guidance_scale=8.2, strength=0.80, eta=0.12, seed=9410)';
+        } else {
+          diffusion = { steps: 28, guidance: 7.5, noise: 0.18, seed: 4208, strength: 0.72 };
+          paramBadge.textContent = "steps=28, cfg=7.5, σ=0.18, seed=4208, str=0.72";
+          pySnippet.textContent = 'pipe(prompt="brown and white border collie with orange eyes in park, golden hour", num_inference_steps=28, guidance_scale=7.5, strength=0.72, eta=0.18, seed=4208)';
+        }
+      }
+
+      function setToy(kind) {
+        toyKind = kind;
+        toyButtons.forEach(btn => btn.classList.toggle("active", btn.dataset.toy === kind));
+      }
+
+      setToy(toyKind);
+      applyPreset(diffusionPreset);
+
+      toyButtons.forEach(btn => btn.addEventListener("click", () => setToy(btn.dataset.toy)));
+      function setPowerFromClientX(clientX) {
+        const rect = powerTrack.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+        const raw = 20 + ratio * 80;
+        throwPower = Math.round(raw / 5) * 5;
+        powerLabel.textContent = throwPower + "%";
+        powerFill.style.width = (((throwPower - 20) / 80) * 100) + "%";
+      }
+      let draggingPower = false;
+      powerTrack.addEventListener("pointerdown", e => { draggingPower = true; setPowerFromClientX(e.clientX); });
+      window.addEventListener("pointermove", e => { if (draggingPower) setPowerFromClientX(e.clientX); });
+      window.addEventListener("pointerup", () => { draggingPower = false; });
+
+      presetCycle.addEventListener("click", () => {
+        const nextIdx = (PRESET_ORDER.indexOf(diffusionPreset) + 1) % PRESET_ORDER.length;
+        applyPreset(PRESET_ORDER[nextIdx]);
+      });
+      pauseBtn.addEventListener("click", () => {
+        isPlaying = !isPlaying;
+        pauseBtn.textContent = isPlaying ? "||" : "▶";
+      });
+
+      const sim = {
+        dogPos: { x: 0, y: 0, z: 5.5 },
+        dogYaw: 0,
+        dogRunPhase: 0,
+        dogTailPhase: 0,
+        dogState: "idle",
+        celebrateTimer: 0,
+        hasToyInMouth: false,
+        toyPos: { x: 0.9, y: 0.25, z: 4.4 },
+        toyVel: { x: 0, y: 0, z: 0 },
+        toySpin: 0,
+        toyInFlight: false,
+        toyOnGround: true,
+        aimPos: { x: 0, y: 0, z: 18 },
+        isAiming: false,
+        chargeStart: 0,
+        score: 0,
+        lastThrowDist: 0,
+        particles: [],
+        clouds: [
+          { x: -18, y: 14, z: 42, scale: 1.2, speed: 0.35 },
+          { x: 6, y: 16, z: 45, scale: 1.5, speed: 0.25 },
+          { x: 24, y: 13, z: 40, scale: 1.0, speed: 0.42 }
+        ]
+      };
+
+      function spawnParticles(x, y, z, color, count) {
+        for (let i = 0; i < count; i++) {
+          const a = (Math.PI * 2 * i) / count + Math.random() * 0.5;
+          const spd = 1.2 + Math.random() * 2.4;
+          sim.particles.push({
+            x, y: Math.max(0.05, y), z,
+            vx: Math.cos(a) * spd,
+            vy: 1.6 + Math.random() * 2.5,
+            vz: Math.sin(a) * spd,
+            life: 0,
+            maxLife: 0.45 + Math.random() * 0.3,
+            color,
+            size: 0.14 + Math.random() * 0.12
+          });
+        }
+      }
+
+      function throwToyToward(targetX, targetZ, powerPct) {
+        const clampedX = Math.max(-WORLD_HALF_W + 1, Math.min(WORLD_HALF_W - 1, targetX));
+        const clampedZ = Math.max(WORLD_Z_MIN + 2.5, Math.min(WORLD_Z_MAX - 1, targetZ));
+        const startX = 0.4, startY = 1.45, startZ = 3.5;
+        const dx = clampedX - startX;
+        const dz = clampedZ - startZ;
+        const horizDist = Math.hypot(dx, dz);
+        const powerFactor = 0.65 + (powerPct / 100) * 0.7;
+        const flightTime = Math.max(0.55, Math.min(1.65, (horizDist / (15 * powerFactor)) * (toyKind === "frisbee" ? 1.25 : 1.0)));
+        const g = toyKind === "frisbee" ? 6.8 : 14.5;
+        sim.toyPos = { x: startX, y: startY, z: startZ };
+        sim.toyVel = { x: dx / flightTime, y: (0 - startY + 0.5 * g * flightTime * flightTime) / flightTime, z: dz / flightTime };
+        sim.toyInFlight = true;
+        sim.toyOnGround = false;
+        sim.hasToyInMouth = false;
+        sim.dogState = "chasing";
+        sim.lastThrowDist = horizDist;
+        spawnParticles(startX, startY, startZ, "#fef08a", 6);
+      }
+
+      throwBtn.addEventListener("click", () => {
+        const distScale = 0.32 + (throwPower / 100) * 0.65;
+        const targetZ = WORLD_Z_MIN + 5 + distScale * (WORLD_Z_MAX - WORLD_Z_MIN - 7);
+        const targetX = (Math.random() - 0.5) * (WORLD_HALF_W * 1.4);
+        throwToyToward(targetX, targetZ, throwPower);
+      });
+
+      let width = 640, height = 320;
+      function updateSize() {
+        const rect = canvas.getBoundingClientRect();
+        width = Math.max(320, Math.floor(rect.width || 640));
+        height = Math.round(width * 0.5);
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(width * dpr);
+        canvas.height = Math.floor(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      updateSize();
+      window.addEventListener("resize", updateSize);
+
+      function project(wx, wy, wz) {
+        const focal = width * 0.68;
+        const horizonY = height * 0.33;
+        const relZ = Math.max(0.8, wz - CAMERA_Z);
+        const scale = focal / relZ;
+        return { sx: width * 0.5 + wx * scale, sy: horizonY + (CAMERA_HEIGHT - wy) * scale, scale };
+      }
+
+      function unprojectGround(sx, sy) {
+        const focal = width * 0.68;
+        const horizonY = height * 0.33;
+        const dy = Math.max(14, sy - horizonY);
+        const relZ = (CAMERA_HEIGHT * focal) / dy;
+        const wz = Math.max(WORLD_Z_MIN + 2, Math.min(WORLD_Z_MAX - 0.5, relZ + CAMERA_Z));
+        const scale = focal / Math.max(0.8, wz - CAMERA_Z);
+        const wx = Math.max(-WORLD_HALF_W + 0.8, Math.min(WORLD_HALF_W - 0.8, (sx - width * 0.5) / scale));
+        return { x: wx, y: 0, z: wz };
+      }
+
+      canvas.addEventListener("pointermove", e => {
+        const r = canvas.getBoundingClientRect();
+        sim.aimPos = unprojectGround(e.clientX - r.left, e.clientY - r.top);
+      });
+      canvas.addEventListener("pointerdown", e => {
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+        const r = canvas.getBoundingClientRect();
+        sim.aimPos = unprojectGround(e.clientX - r.left, e.clientY - r.top);
+        sim.isAiming = true;
+        sim.chargeStart = performance.now();
+      });
+      canvas.addEventListener("pointerup", e => {
+        if (!sim.isAiming) return;
+        sim.isAiming = false;
+        const r = canvas.getBoundingClientRect();
+        const pt = unprojectGround(e.clientX - r.left, e.clientY - r.top);
+        const holdSec = Math.min(0.8, (performance.now() - sim.chargeStart) / 1000);
+        throwToyToward(pt.x, pt.z, Math.min(100, throwPower + holdSec * 18));
+      });
+
+      const grassBlades = Array.from({ length: 260 }, (_, idx) => {
+        const r1 = (Math.sin(idx * 12.9898) * 43758.5453) % 1;
+        const r2 = (Math.sin(idx * 78.233) * 43758.5453) % 1;
+        const r3 = (Math.sin(idx * 39.425) * 43758.5453) % 1;
+        const f1 = r1 < 0 ? r1 + 1 : r1;
+        const f2 = r2 < 0 ? r2 + 1 : r2;
+        const f3 = r3 < 0 ? r3 + 1 : r3;
+        return {
+          x: (f1 - 0.5) * WORLD_HALF_W * 2.35,
+          z: WORLD_Z_MIN + 0.5 + f2 * (WORLD_Z_MAX - WORLD_Z_MIN - 1),
+          lean: (f3 - 0.5) * 0.28,
+          height: 0.14 + f1 * 0.14,
+          shade: f2,
+          hasClover: f3 > 0.88
+        };
+      });
+
+      function getDepthHaze(wz) {
+        const t = Math.max(0, Math.min(1, (wz - WORLD_Z_MIN) / (WORLD_Z_MAX - WORLD_Z_MIN)));
+        return Math.pow(t, 1.35) * 0.42;
+      }
+
+      function drawShadow3D(wx, wz, rx, rz, alpha) {
+        const haze = getDepthHaze(wz);
+        const effectiveAlpha = (alpha || 0.28) * (1 - haze * 0.7);
+        const castP = project(wx - rx * 0.55, 0, wz + rz * 0.35);
+        const castRx = Math.max(3, rx * 1.38 * castP.scale);
+        const castRy = Math.max(1.6, rz * 1.15 * castP.scale * 0.4);
+        ctx.save();
+        const castGrad = ctx.createRadialGradient(castP.sx, castP.sy, castRx * 0.1, castP.sx, castP.sy, castRx);
+        castGrad.addColorStop(0, "rgba(22,34,18," + (effectiveAlpha * 0.65).toFixed(3) + ")");
+        castGrad.addColorStop(0.6, "rgba(26,40,20," + (effectiveAlpha * 0.35).toFixed(3) + ")");
+        castGrad.addColorStop(1, "rgba(26,40,20,0)");
+        ctx.fillStyle = castGrad;
+        ctx.beginPath();
+        ctx.ellipse(castP.sx, castP.sy, castRx, castRy, -0.18, 0, Math.PI * 2);
+        ctx.fill();
+
+        const aoP = project(wx, 0, wz);
+        const aoRx = Math.max(2, rx * 0.88 * aoP.scale);
+        const aoRy = Math.max(1.2, rz * 0.82 * aoP.scale * 0.42);
+        const aoGrad = ctx.createRadialGradient(aoP.sx, aoP.sy, aoRx * 0.05, aoP.sx, aoP.sy, aoRx);
+        aoGrad.addColorStop(0, "rgba(14,24,12," + (effectiveAlpha * 1.15).toFixed(3) + ")");
+        aoGrad.addColorStop(0.65, "rgba(18,30,15," + (effectiveAlpha * 0.55).toFixed(3) + ")");
+        aoGrad.addColorStop(1, "rgba(18,30,15,0)");
+        ctx.fillStyle = aoGrad;
+        ctx.beginPath();
+        ctx.ellipse(aoP.sx, aoP.sy, aoRx, aoRy, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawObstacle(obs) {
+        const base = project(obs.x, 0, obs.z);
+        const s = base.scale;
+        const haze = getDepthHaze(obs.z);
+        if (obs.kind === "tree") {
+          drawShadow3D(obs.x, obs.z, obs.radius * 1.75, obs.radius * 1.25, 0.32);
+          const trunkW = 0.36 * s, trunkH = obs.height * 0.48 * s;
+          const trunkGrad = ctx.createLinearGradient(base.sx - trunkW * 0.6, base.sy, base.sx + trunkW * 0.6, base.sy);
+          trunkGrad.addColorStop(0, "#382213");
+          trunkGrad.addColorStop(0.55, "#6b4427");
+          trunkGrad.addColorStop(0.88, "#9c683c");
+          trunkGrad.addColorStop(1, "#c2864e");
+          ctx.fillStyle = trunkGrad;
+          ctx.beginPath();
+          ctx.roundRect(base.sx - trunkW * 0.5, base.sy - trunkH, trunkW, trunkH, 2);
+          ctx.fill();
+          const tiers = [
+            { dy: obs.height * 0.5, dx: -0.48, r: obs.radius * 1.15, cRim: "#92b858", cMid: "#3e6b34", cCore: "#1c381b" },
+            { dy: obs.height * 0.53, dx: 0.52, r: obs.radius * 1.12, cRim: "#b5d168", cMid: "#4d7d3b", cCore: "#224220" },
+            { dy: obs.height * 0.72, dx: 0, r: obs.radius * 1.38, cRim: "#c6dc74", cMid: "#53873e", cCore: "#244722" },
+            { dy: obs.height * 0.92, dx: 0.12, r: obs.radius * 0.98, cRim: "#e2e884", cMid: "#669c47", cCore: "#2b5226" }
+          ];
+          tiers.forEach(t => {
+            const cp = project(obs.x + t.dx, t.dy, obs.z);
+            const cr = Math.max(4, t.r * cp.scale);
+            const g = ctx.createRadialGradient(cp.sx + cr * 0.34, cp.sy - cr * 0.36, cr * 0.08, cp.sx - cr * 0.1, cp.sy + cr * 0.1, cr * 1.05);
+            g.addColorStop(0, t.cRim); g.addColorStop(0.48, t.cMid); g.addColorStop(1, t.cCore);
+            ctx.fillStyle = g;
+            ctx.beginPath(); ctx.arc(cp.sx, cp.sy, cr, 0, Math.PI * 2); ctx.fill();
+          });
+        } else if (obs.kind === "bench") {
+          drawShadow3D(obs.x, obs.z, 1.65, 0.95, 0.28);
+          const w = 2.2 * s, h = 0.65 * s, seatY = base.sy - 0.45 * s;
+          ctx.fillStyle = "#27303f";
+          ctx.fillRect(base.sx - w * 0.42, seatY, 0.12 * s, 0.45 * s);
+          ctx.fillRect(base.sx + w * 0.3, seatY, 0.12 * s, 0.45 * s);
+          ctx.fillStyle = "#8c502b";
+          ctx.fillRect(base.sx - w * 0.48, seatY - h * 0.75, w * 0.96, h * 0.24);
+          ctx.fillStyle = "#733f20";
+          ctx.fillRect(base.sx - w * 0.48, seatY - h * 0.42, w * 0.96, h * 0.22);
+          ctx.fillStyle = "#c47741";
+          ctx.fillRect(base.sx - w * 0.5, seatY - 0.08 * s, w, 0.16 * s);
+        } else if (obs.kind === "hydrant") {
+          drawShadow3D(obs.x, obs.z, 0.6, 0.48, 0.28);
+          const r = Math.max(3, 0.24 * s), h = Math.max(6, 0.82 * s);
+          const grad = ctx.createLinearGradient(base.sx - r, base.sy, base.sx + r, base.sy);
+          grad.addColorStop(0, "#7f1d1d"); grad.addColorStop(0.45, "#dc2626"); grad.addColorStop(1, "#fed7aa");
+          ctx.fillStyle = grad;
+          ctx.beginPath(); ctx.roundRect(base.sx - r, base.sy - h, r * 2, h, r * 0.4); ctx.fill();
+          ctx.beginPath(); ctx.arc(base.sx, base.sy - h, r * 0.92, Math.PI, 0); ctx.fill();
+          ctx.fillRect(base.sx - r * 1.45, base.sy - h * 0.65, r * 2.9, r * 0.55);
+        } else {
+          drawShadow3D(obs.x, obs.z, obs.radius * 1.25, obs.radius * 0.92, 0.26);
+          [{ dx: -0.42, dy: 0.42, r: 0.58 }, { dx: 0.42, dy: 0.4, r: 0.55 }, { dx: 0, dy: 0.56, r: 0.72 }].forEach(b => {
+            const bp = project(obs.x + b.dx, b.dy, obs.z);
+            const br = Math.max(3, b.r * bp.scale);
+            const bg = ctx.createRadialGradient(bp.sx + br * 0.34, bp.sy - br * 0.34, br * 0.08, bp.sx, bp.sy, br);
+            bg.addColorStop(0, "#b8d468"); bg.addColorStop(0.5, "#4c823b"); bg.addColorStop(1, "#214520");
+            ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(bp.sx, bp.sy, br, 0, Math.PI * 2); ctx.fill();
+          });
+        }
+        if (haze > 0.04) {
+          ctx.save();
+          ctx.fillStyle = "rgba(253,224,171," + (haze * 0.36).toFixed(3) + ")";
+          ctx.beginPath(); ctx.arc(base.sx, base.sy - obs.height * 0.42 * s, Math.max(8, obs.radius * 2.2 * s), 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      function drawToyAt(sx, sy, sc, kind, spin) {
+        ctx.save();
+        ctx.translate(sx, sy);
+        if (kind === "ball") {
+          const r = Math.max(3.2, 0.17 * sc);
+          const g = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r);
+          g.addColorStop(0, "#ecfccb"); g.addColorStop(0.55, "#a3e635"); g.addColorStop(1, "#4d7c0f");
+          ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.lineWidth = Math.max(1, r * 0.18);
+          ctx.beginPath(); ctx.arc(0, 0, r * 0.65, spin, spin + Math.PI * 0.9); ctx.stroke();
+        } else if (kind === "frisbee") {
+          const rx = Math.max(5, 0.34 * sc), ry = Math.max(2, 0.12 * sc);
+          ctx.fillStyle = "#f97316"; ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = "#fdba74"; ctx.lineWidth = Math.max(1, ry * 0.45);
+          ctx.beginPath(); ctx.ellipse(0, -ry * 0.18, rx * 0.72, ry * 0.55, 0, 0, Math.PI * 2); ctx.stroke();
+        } else {
+          ctx.rotate(Math.sin(spin) * 0.25);
+          const len = Math.max(8, 0.68 * sc), thick = Math.max(2, 0.08 * sc);
+          ctx.fillStyle = "#78350f"; ctx.beginPath(); ctx.roundRect(-len * 0.5, -thick * 0.5, len, thick, thick * 0.4); ctx.fill();
+          ctx.strokeStyle = "#92400e"; ctx.lineWidth = thick * 0.65;
+          ctx.beginPath(); ctx.moveTo(len * 0.15, 0); ctx.lineTo(len * 0.34, -thick * 1.6); ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function drawBorderCollie() {
+        const { x, y, z } = sim.dogPos;
+        const base = project(x, y, z);
+        const sc = base.scale;
+        const haze = getDepthHaze(z);
+        const jumpLift = Math.max(0, y);
+        drawShadow3D(x, z, Math.max(0.36, 0.72 - jumpLift * 0.15), Math.max(0.26, 0.54 - jumpLift * 0.1), 0.3);
+
+        const dirX = Math.sin(sim.dogYaw);
+        const dirZ = Math.cos(sim.dogYaw);
+        const stride = Math.sin(sim.dogRunPhase);
+        const wag = Math.sin(sim.dogTailPhase) * 0.62;
+        const spineFlex = Math.cos(sim.dogRunPhase) * 0.03;
+
+        const dogWorld = (fwd, up, side) => ({ wx: x + dirX * fwd + dirZ * side, wy: y + up, wz: z + dirZ * fwd - dirX * side });
+        const dogPt = (fwd, up, side) => { const w = dogWorld(fwd, up, side); return project(w.wx, w.wy, w.wz); };
+        const dogCamDepth = (fwd, up, side) => { const w = dogWorld(fwd, up, side); return Math.hypot(w.wx, w.wy - CAMERA_HEIGHT, w.wz - CAMERA_Z); };
+
+        const chocDeep = "#2b160c", chocShadow = "#472515", chocMid = "#6b3a22", chocWarm = "#8c4f30", chocSunRim = "#b06c46";
+        const earTone = "#5c301b", earHighlight = "#874b2d";
+        const whiteShade = "#cbd5e1", whiteMid = "#f1f5f9", whitePure = "#ffffff";
+        const liverNose = "#5c2b21", liverNoseHighlight = "#9c5749";
+
+        function drawCapsule3D(f1, u1, s1, f2, u2, s2, r1, r2, cSun, cMid, cShade) {
+          const p1 = dogPt(f1, u1, s1), p2 = dogPt(f2, u2, s2);
+          const sr1 = Math.max(1.5, r1 * sc), sr2 = Math.max(1.5, r2 * sc);
+          const dx = p2.sx - p1.sx, dy = p2.sy - p1.sy, len = Math.hypot(dx, dy);
+          ctx.save();
+          if (len < 0.5) {
+            const g = ctx.createRadialGradient(p1.sx - sr1 * 0.25, p1.sy - sr1 * 0.35, sr1 * 0.1, p1.sx, p1.sy, sr1);
+            g.addColorStop(0, cSun); g.addColorStop(0.55, cMid); g.addColorStop(1, cShade);
+            ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p1.sx, p1.sy, sr1, 0, Math.PI * 2); ctx.fill();
+            ctx.restore(); return;
+          }
+          const nx = -dy / len, ny = dx / len, angle = Math.atan2(dy, dx), sign = ny < 0 ? 1 : -1;
+          const grad = ctx.createLinearGradient(
+            (p1.sx + p2.sx) * 0.5 + nx * sr1 * sign, (p1.sy + p2.sy) * 0.5 + ny * sr1 * sign,
+            (p1.sx + p2.sx) * 0.5 - nx * sr1 * sign, (p1.sy + p2.sy) * 0.5 - ny * sr1 * sign
+          );
+          grad.addColorStop(0, cSun); grad.addColorStop(0.45, cMid); grad.addColorStop(1, cShade);
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.moveTo(p1.sx + nx * sr1, p1.sy + ny * sr1);
+          ctx.lineTo(p2.sx + nx * sr2, p2.sy + ny * sr2);
+          ctx.arc(p2.sx, p2.sy, sr2, angle + Math.PI * 0.5, angle - Math.PI * 0.5, true);
+          ctx.lineTo(p1.sx - nx * sr1, p1.sy - ny * sr1);
+          ctx.arc(p1.sx, p1.sy, sr1, angle - Math.PI * 0.5, angle + Math.PI * 0.5, true);
+          ctx.closePath(); ctx.fill(); ctx.restore();
+        }
+
+        function drawSoftFeather(fwd, up, side, dirF, dirU, dirS, length, widthVal, colorTop, colorBase, colorTip) {
+          if (sc < 7) return;
+          const pRoot = dogPt(fwd, up, side), pTip = dogPt(fwd + dirF * length, up + dirU * length, side + dirS * length);
+          const dx = pTip.sx - pRoot.sx, dy = pTip.sy - pRoot.sy, len = Math.hypot(dx, dy);
+          if (len < 1.5) return;
+          const nx = -dy / len, ny = dx / len, halfW = Math.max(1.4, widthVal * sc * 0.56), tipR = Math.max(1.1, halfW * 0.46), angle = Math.atan2(dy, dx);
+          ctx.save();
+          const grad = ctx.createLinearGradient(pRoot.sx, pRoot.sy, pTip.sx, pTip.sy);
+          grad.addColorStop(0, colorBase); grad.addColorStop(0.55, colorTop); grad.addColorStop(1, colorTip || whitePure);
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.moveTo(pRoot.sx + nx * halfW, pRoot.sy + ny * halfW);
+          ctx.quadraticCurveTo((pRoot.sx + pTip.sx) * 0.5 + nx * halfW * 0.85, (pRoot.sy + pTip.sy) * 0.5 + ny * halfW * 0.85, pTip.sx + nx * tipR, pTip.sy + ny * tipR);
+          ctx.arc(pTip.sx, pTip.sy, tipR, angle + Math.PI * 0.5, angle - Math.PI * 0.5, true);
+          ctx.quadraticCurveTo((pRoot.sx + pTip.sx) * 0.5 - nx * halfW * 0.85, (pRoot.sy + pTip.sy) * 0.5 - ny * halfW * 0.85, pRoot.sx - nx * halfW, pRoot.sy - ny * halfW);
+          ctx.closePath(); ctx.fill(); ctx.restore();
+        }
+
+        const dogParts = [];
+        for (let i = 0; i < 7; i++) {
+          const t0 = i / 7, t1 = (i + 1) / 7;
+          const f0 = -0.44 - t0 * 0.6, u0 = 0.63 + Math.pow(t0, 1.2) * (0.38 + Math.abs(stride) * 0.08), s0 = wag * Math.pow(t0, 1.35) * 0.58;
+          const f1 = -0.44 - t1 * 0.6, u1 = 0.63 + Math.pow(t1, 1.2) * (0.38 + Math.abs(stride) * 0.08), s1 = wag * Math.pow(t1, 1.35) * 0.58;
+          const r0 = 0.086 * (1 - t0 * 0.45), r1 = 0.086 * (1 - t1 * 0.45), isWhiteTip = i >= 5;
+          dogParts.push({
+            depth: dogCamDepth((f0 + f1) * 0.5, (u0 + u1) * 0.5, (s0 + s1) * 0.5),
+            draw: () => {
+              if (isWhiteTip) drawCapsule3D(f0, u0, s0, f1, u1, s1, r0, r1, whitePure, whiteMid, whiteShade);
+              else drawCapsule3D(f0, u0, s0, f1, u1, s1, r0, r1, chocWarm, chocMid, chocShadow);
+              if (i >= 1 && i <= 5) drawSoftFeather((f0 + f1) * 0.5, (u0 + u1) * 0.5 - r0 * 0.35, (s0 + s1) * 0.5, -0.55, -0.8, wag * 0.3, 0.2 * (1 - t0 * 0.3), 0.11, i >= 4 ? whitePure : chocWarm, i >= 4 ? whiteMid : chocMid, i >= 3 ? whitePure : chocSunRim);
+            }
+          });
+        }
+
+        dogParts.push({
+          depth: dogCamDepth(-0.34, 0.59, 0),
+          draw: () => {
+            drawCapsule3D(-0.42, 0.61, 0, -0.18, 0.62 + spineFlex * 0.5, 0, 0.21, 0.22, chocWarm, chocMid, chocShadow);
+            drawSoftFeather(-0.42, 0.66, 0, -0.82, -0.52, 0, 0.13, 0.12, chocWarm, chocMid, chocSunRim);
+            drawSoftFeather(-0.44, 0.56, -0.14, -0.78, -0.58, -0.18, 0.12, 0.11, whiteMid, chocMid, whitePure);
+            drawSoftFeather(-0.44, 0.56, 0.14, -0.78, -0.58, 0.18, 0.12, 0.11, whiteMid, chocMid, whitePure);
+          }
+        });
+
+        dogParts.push({
+          depth: dogCamDepth(-0.04, 0.58 + spineFlex, 0),
+          draw: () => {
+            drawCapsule3D(-0.18, 0.61 + spineFlex * 0.5, 0, 0.12, 0.59 + spineFlex, 0, 0.22, 0.245, chocWarm, chocMid, chocShadow);
+            drawSoftFeather(-0.06, 0.42, -0.15, -0.72, -0.62, -0.12, 0.11, 0.1, whiteMid, chocMid, whitePure);
+            drawSoftFeather(-0.06, 0.42, 0.15, -0.72, -0.62, 0.12, 0.11, 0.1, whiteMid, chocMid, whitePure);
+          }
+        });
+
+        dogParts.push({
+          depth: dogCamDepth(0.24, 0.57 + spineFlex * 0.5, 0),
+          draw: () => {
+            drawCapsule3D(0.12, 0.59 + spineFlex, 0, 0.35, 0.58, 0, 0.245, 0.235, chocWarm, chocMid, chocShadow);
+            drawCapsule3D(0.24, 0.53, 0, 0.41, 0.57, 0, 0.215, 0.215, whitePure, whiteMid, whiteShade);
+            drawSoftFeather(0.45, 0.57, 0, 0.35, -0.92, 0, 0.18, 0.17, whitePure, whiteMid, whitePure);
+            drawSoftFeather(0.42, 0.54, -0.11, 0.3, -0.92, -0.2, 0.16, 0.14, whitePure, whiteMid, whitePure);
+            drawSoftFeather(0.42, 0.54, 0.11, 0.3, -0.92, 0.2, 0.16, 0.14, whitePure, whiteMid, whitePure);
+            drawSoftFeather(0.35, 0.43, 0, 0.2, -0.96, 0, 0.15, 0.14, whitePure, whiteMid, whiteShade);
+          }
+        });
+
+        dogParts.push({
+          depth: dogCamDepth(0.415, 0.75, 0),
+          draw: () => {
+            drawCapsule3D(0.34, 0.63, 0, 0.49, 0.87, 0, 0.175, 0.135, chocWarm, chocMid, chocShadow);
+            drawCapsule3D(0.39, 0.61, 0, 0.505, 0.83, 0, 0.155, 0.12, whitePure, whiteMid, whiteShade);
+            drawSoftFeather(0.36, 0.73, -0.14, -0.58, -0.72, -0.22, 0.14, 0.12, whitePure, whiteMid, whitePure);
+            drawSoftFeather(0.36, 0.73, 0.14, -0.58, -0.72, 0.22, 0.14, 0.12, whitePure, whiteMid, whitePure);
+            drawSoftFeather(0.31, 0.78, 0, -0.72, -0.62, 0, 0.13, 0.11, chocWarm, chocMid, chocSunRim);
+          }
+        });
+
+        const collarCenterF = 0.425, collarCenterU = 0.77, collarRadiusF = 0.156, collarRadiusS = 0.152, tiltCos = 0.54, tiltSin = 0.84;
+        for (let i = 0; i < 20; i++) {
+          const a0 = (i / 20) * Math.PI * 2, a1 = ((i + 1) / 20) * Math.PI * 2, aMid = (a0 + a1) * 0.5;
+          const lp = ang => ({ f: collarCenterF + Math.cos(ang) * collarRadiusF * tiltSin, u: collarCenterU - Math.cos(ang) * collarRadiusF * tiltCos, s: Math.sin(ang) * collarRadiusS });
+          const pA = lp(a0), pB = lp(a1), pMid = lp(aMid);
+          dogParts.push({
+            depth: dogCamDepth(pMid.f, pMid.u, pMid.s),
+            orderBias: -0.015,
+            draw: () => {
+              const spA = dogPt(pA.f, pA.u, pA.s), spB = dogPt(pB.f, pB.u, pB.s), strapThick = Math.max(2.2, 0.046 * sc);
+              ctx.save(); ctx.lineCap = "round";
+              ctx.strokeStyle = "#5c1111"; ctx.lineWidth = strapThick * 1.24;
+              ctx.beginPath(); ctx.moveTo(spA.sx, spA.sy); ctx.lineTo(spB.sx, spB.sy); ctx.stroke();
+              ctx.strokeStyle = Math.cos(aMid) > -0.2 ? "#dc2626" : "#991b1b"; ctx.lineWidth = strapThick * 0.92;
+              ctx.beginPath(); ctx.moveTo(spA.sx, spA.sy); ctx.lineTo(spB.sx, spB.sy); ctx.stroke();
+              ctx.restore();
+            }
+          });
+        }
+
+        const tagAnchorF = collarCenterF + collarRadiusF * tiltSin, tagAnchorU = collarCenterU - collarRadiusF * tiltCos;
+        dogParts.push({
+          depth: dogCamDepth(tagAnchorF + 0.02, tagAnchorU - 0.03, 0),
+          orderBias: -0.025,
+          draw: () => {
+            const swingTag = Math.sin(sim.dogRunPhase * 0.5) * 0.035;
+            const ringPt = dogPt(tagAnchorF + 0.015, tagAnchorU - 0.01, 0);
+            const tagPt = dogPt(tagAnchorF + 0.025 + swingTag, tagAnchorU - 0.075, swingTag * 0.6);
+            const tagR = Math.max(1.8, 0.036 * sc);
+            ctx.save();
+            ctx.strokeStyle = "#facc15"; ctx.lineWidth = Math.max(1.1, 0.014 * sc);
+            ctx.beginPath(); ctx.arc(ringPt.sx, ringPt.sy, tagR * 0.65, 0, Math.PI * 2); ctx.stroke();
+            const tGrad = ctx.createRadialGradient(tagPt.sx - tagR * 0.3, tagPt.sy - tagR * 0.3, tagR * 0.1, tagPt.sx, tagPt.sy, tagR);
+            tGrad.addColorStop(0, "#fef9c3"); tGrad.addColorStop(0.55, "#eab308"); tGrad.addColorStop(1, "#854d0e");
+            ctx.fillStyle = tGrad; ctx.beginPath(); ctx.arc(tagPt.sx, tagPt.sy, tagR, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+          }
+        });
+
+        function addForelimb(side, phase) {
+          const swing = phase * 0.28, lift = Math.max(0, phase) * 0.14;
+          const sh = { f: 0.33 + swing * 0.22, u: 0.52 + lift * 0.22, s: side * 0.145 };
+          const el = { f: 0.25 + swing * 0.5, u: 0.33 + lift * 0.55, s: side * 0.145 };
+          const wr = { f: 0.32 + swing * 0.9, u: 0.11 + lift * 0.92, s: side * 0.14 };
+          const pw = { f: 0.38 + swing * 0.98, u: 0.045 + lift * 0.88, s: side * 0.14 };
+          dogParts.push({
+            depth: dogCamDepth((sh.f + el.f) * 0.5, (sh.u + el.u) * 0.5, sh.s),
+            draw: () => {
+              drawCapsule3D(sh.f, sh.u, sh.s, el.f, el.u, el.s, 0.085, 0.066, chocWarm, chocMid, chocShadow);
+              drawSoftFeather(el.f - 0.03, el.u + 0.02, el.s, -0.75, -0.55, side * 0.12, 0.11, 0.085, whitePure, whiteMid, whitePure);
+            }
+          });
+          dogParts.push({
+            depth: dogCamDepth((el.f + pw.f) * 0.5, (el.u + pw.u) * 0.5, wr.s),
+            draw: () => {
+              drawCapsule3D(el.f, el.u, el.s, wr.f, wr.u, wr.s, 0.062, 0.048, whitePure, whiteMid, whiteShade);
+              drawSoftFeather((el.f + wr.f) * 0.5 - 0.025, (el.u + wr.u) * 0.5, wr.s, -0.7, -0.65, side * 0.08, 0.095, 0.075, whitePure, whiteMid, whitePure);
+              drawCapsule3D(wr.f, wr.u, wr.s, pw.f, pw.u, pw.s, 0.052, 0.055, whitePure, whiteMid, whiteShade);
+            }
+          });
+        }
+
+        function addHindlimb(side, phase) {
+          const swing = phase * 0.28, lift = Math.max(0, phase) * 0.14;
+          const hip = { f: -0.35, u: 0.57, s: side * 0.155 };
+          const st = { f: -0.27 + swing * 0.48, u: 0.36 + lift * 0.5, s: side * 0.155 };
+          const hk = { f: -0.43 + swing * 0.8, u: 0.17 + lift * 0.85, s: side * 0.15 };
+          const pw = { f: -0.35 + swing * 0.98, u: 0.045 + lift * 0.88, s: side * 0.15 };
+          dogParts.push({
+            depth: dogCamDepth((hip.f + st.f) * 0.5, (hip.u + st.u) * 0.5, hip.s),
+            draw: () => {
+              drawCapsule3D(hip.f, hip.u, hip.s, st.f, st.u, st.s, 0.115, 0.075, chocWarm, chocMid, chocShadow);
+              drawSoftFeather((hip.f + st.f) * 0.5 - 0.05, (hip.u + st.u) * 0.5, hip.s, -0.75, -0.58, side * 0.12, 0.12, 0.1, chocWarm, chocMid, whiteMid);
+            }
+          });
+          dogParts.push({
+            depth: dogCamDepth((st.f + pw.f) * 0.5, (st.u + pw.u) * 0.5, hk.s),
+            draw: () => {
+              drawCapsule3D(st.f, st.u, st.s, hk.f, hk.u, hk.s, 0.068, 0.048, chocWarm, chocMid, whiteShade);
+              drawCapsule3D(hk.f, hk.u, hk.s, pw.f, pw.u, pw.s, 0.048, 0.054, whitePure, whiteMid, whiteShade);
+            }
+          });
+        }
+
+        addHindlimb(-1, stride); addHindlimb(1, -stride);
+        addForelimb(-1, -stride); addForelimb(1, stride);
+
+        const headFwd = 0.525, headUp = 0.935, headDepth = dogCamDepth(headFwd, headUp, 0);
+        const headW = dogWorld(headFwd, headUp, 0);
+        const toCamX = -headW.wx, toCamY = CAMERA_HEIGHT - headW.wy, toCamZ = CAMERA_Z - headW.wz;
+        const forwardDotCam = (dirX * toCamX + dirZ * toCamZ) / (Math.hypot(toCamX, toCamY, toCamZ) || 1);
+
+        dogParts.push({
+          depth: headDepth,
+          draw: () => {
+            drawCapsule3D(0.49, 0.92, 0, 0.58, 0.945, 0, 0.104, 0.098, chocWarm, chocMid, chocShadow);
+            drawSoftFeather(0.495, 0.885, -0.098, -0.68, -0.65, -0.25, 0.088, 0.075, chocWarm, chocMid, whiteMid);
+            drawSoftFeather(0.495, 0.885, 0.098, -0.68, -0.65, 0.25, 0.088, 0.075, chocWarm, chocMid, whiteMid);
+            if (forwardDotCam > -0.35 && sc > 5) {
+              const pTop = dogPt(0.52, 1.032, 0), pBrow = dogPt(0.615, 0.978, 0), pStop = dogPt(0.665, 0.935, 0);
+              const topW = Math.max(0.9, 0.018 * sc), stopW = Math.max(1.3, 0.033 * sc);
+              ctx.save(); ctx.fillStyle = whitePure; ctx.beginPath();
+              ctx.moveTo(pTop.sx - topW * 0.4, pTop.sy); ctx.lineTo(pTop.sx + topW * 0.4, pTop.sy);
+              ctx.quadraticCurveTo(pBrow.sx + topW * 0.85, pBrow.sy, pStop.sx + stopW, pStop.sy);
+              ctx.lineTo(pStop.sx - stopW, pStop.sy);
+              ctx.quadraticCurveTo(pBrow.sx - topW * 0.85, pBrow.sy, pTop.sx - topW * 0.4, pTop.sy);
+              ctx.closePath(); ctx.fill(); ctx.restore();
+            }
+          }
+        });
+
+        [-1, 1].forEach(side => {
+          const earSwing = Math.sin(sim.dogRunPhase * 0.5 + side) * 0.016;
+          const earRoot = { f: 0.495, u: 0.975, s: side * 0.095 };
+          const earMid = { f: 0.49 + earSwing, u: 0.885, s: side * 0.138 };
+          const earTip = { f: 0.505 + earSwing * 1.3, u: 0.805, s: side * 0.128 };
+          dogParts.push({
+            depth: dogCamDepth(earMid.f, earMid.u, earMid.s),
+            orderBias: -0.012,
+            draw: () => {
+              const pRoot = dogPt(earRoot.f, earRoot.u, earRoot.s);
+              const pFront = dogPt(earMid.f + 0.052, earMid.u - 0.01, earMid.s);
+              const pBack = dogPt(earMid.f - 0.052, earMid.u + 0.01, earMid.s);
+              const pTip = dogPt(earTip.f, earTip.u, earTip.s);
+              ctx.save();
+              const eGrad = ctx.createLinearGradient(pRoot.sx, pRoot.sy, pTip.sx, pTip.sy);
+              eGrad.addColorStop(0, earHighlight); eGrad.addColorStop(0.55, earTone); eGrad.addColorStop(1, chocDeep);
+              ctx.fillStyle = eGrad; ctx.beginPath(); ctx.moveTo(pRoot.sx, pRoot.sy);
+              ctx.quadraticCurveTo(pFront.sx, pFront.sy, pTip.sx, pTip.sy);
+              ctx.quadraticCurveTo(pBack.sx, pBack.sy, pRoot.sx, pRoot.sy);
+              ctx.closePath(); ctx.fill();
+              drawSoftFeather(earTip.f, earTip.u + 0.022, earTip.s, -0.25, -0.92, side * 0.15, 0.062, 0.055, chocWarm, earTone, chocSunRim);
+              ctx.restore();
+            }
+          });
+        });
+
+        const muzzleDepth = dogCamDepth(0.685, 0.9, 0);
+        dogParts.push({
+          depth: muzzleDepth,
+          orderBias: -0.008,
+          draw: () => {
+            if (muzzleDepth > headDepth + 0.04) return;
+            const jawOpen = sim.hasToyInMouth ? 0.044 : sim.dogState === "celebrating" ? 0.036 : 0.016;
+            drawCapsule3D(0.575, 0.868, 0, 0.71, 0.862 - jawOpen, 0, 0.056, 0.042, whiteMid, chocMid, chocShadow);
+            if (!sim.hasToyInMouth && forwardDotCam > -0.25 && sc > 8) {
+              const tRoot = dogPt(0.66, 0.872 - jawOpen * 0.4, 0), tTip = dogPt(0.73, 0.838 - jawOpen * 0.8, 0.011);
+              ctx.save(); ctx.strokeStyle = "#fb7185"; ctx.lineCap = "round"; ctx.lineWidth = Math.max(1.7, 0.032 * sc);
+              ctx.beginPath(); ctx.moveTo(tRoot.sx, tRoot.sy); ctx.lineTo(tTip.sx, tTip.sy); ctx.stroke(); ctx.restore();
+            }
+            drawCapsule3D(0.575, 0.916, 0, 0.745, 0.902, 0, 0.072, 0.054, whitePure, whiteMid, whiteShade);
+            const noseDepth = dogCamDepth(0.765, 0.916, 0);
+            if (noseDepth < muzzleDepth + 0.01 && forwardDotCam > -0.22) {
+              const nosePt = dogPt(0.765, 0.916, 0), noseR = Math.max(1.5, 0.031 * sc);
+              ctx.save();
+              const nGrad = ctx.createRadialGradient(nosePt.sx - noseR * 0.3, nosePt.sy - noseR * 0.35, noseR * 0.08, nosePt.sx, nosePt.sy, noseR);
+              nGrad.addColorStop(0, liverNoseHighlight); nGrad.addColorStop(0.48, liverNose); nGrad.addColorStop(1, "#361610");
+              ctx.fillStyle = nGrad; ctx.beginPath(); ctx.ellipse(nosePt.sx, nosePt.sy, noseR * 1.15, noseR * 0.88, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+            }
+          }
+        });
+
+        [-1, 1].forEach(side => {
+          const eyeFwd = 0.605, eyeUp = 0.956, eyeSide = side * 0.062, eyeDepth = dogCamDepth(eyeFwd, eyeUp, eyeSide);
+          dogParts.push({
+            depth: eyeDepth,
+            orderBias: -0.015,
+            draw: () => {
+              if (eyeDepth > headDepth - 0.012 || forwardDotCam < -0.18) return;
+              const eyePt = dogPt(eyeFwd, eyeUp, eyeSide), eyeR = Math.max(1.4, 0.025 * sc);
+              ctx.save();
+              ctx.fillStyle = "#2b1409"; ctx.beginPath(); ctx.arc(eyePt.sx, eyePt.sy, eyeR * 1.16, 0, Math.PI * 2); ctx.fill();
+              const irisGrad = ctx.createRadialGradient(eyePt.sx, eyePt.sy, eyeR * 0.25, eyePt.sx, eyePt.sy, eyeR * 0.95);
+              irisGrad.addColorStop(0, "#fbbf24"); irisGrad.addColorStop(0.6, "#f97316"); irisGrad.addColorStop(1, "#c2410c");
+              ctx.fillStyle = irisGrad; ctx.beginPath(); ctx.arc(eyePt.sx, eyePt.sy, eyeR * 0.94, 0, Math.PI * 2); ctx.fill();
+              ctx.fillStyle = "#1c0d06"; ctx.beginPath(); ctx.arc(eyePt.sx, eyePt.sy, eyeR * 0.46, 0, Math.PI * 2); ctx.fill();
+              if (eyeR > 1.7) { ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.arc(eyePt.sx - eyeR * 0.3, eyePt.sy - eyeR * 0.32, eyeR * 0.32, 0, Math.PI * 2); ctx.fill(); }
+              ctx.restore();
+            }
+          });
+        });
+
+        if (sim.hasToyInMouth) {
+          dogParts.push({
+            depth: dogCamDepth(0.75, 0.865, 0),
+            orderBias: -0.01,
+            draw: () => { const m = dogPt(0.75, 0.865, 0); drawToyAt(m.sx, m.sy, sc, toyKind, 0); }
+          });
+        }
+
+        dogParts.sort((a, b) => (b.depth + (b.orderBias || 0)) - (a.depth + (a.orderBias || 0)));
+        dogParts.forEach(p => p.draw());
+
+        if (haze > 0.05) {
+          ctx.save();
+          ctx.fillStyle = "rgba(253,224,171," + (haze * 0.28).toFixed(3) + ")";
+          ctx.beginPath(); ctx.arc(base.sx, base.sy - 0.55 * sc, Math.max(6, 0.65 * sc), 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      let lastTime = performance.now();
+      let lastHud = 0;
+
+      function tick(now) {
+        const dt = Math.min((now - lastTime) / 1000, 0.08);
+        lastTime = now;
+
+        if (isPlaying) {
+          sim.clouds.forEach(c => { c.x += c.speed * dt; if (c.x > 34) c.x = -34; });
+
+          if (sim.toyInFlight) {
+            const g = toyKind === "frisbee" ? 6.8 : 14.5;
+            sim.toyVel.y -= g * dt;
+            sim.toyPos.x += sim.toyVel.x * dt;
+            sim.toyPos.y += sim.toyVel.y * dt;
+            sim.toyPos.z += sim.toyVel.z * dt;
+            sim.toySpin += dt * 11;
+
+            OBSTACLES.forEach(obs => {
+              if (sim.toyPos.y < obs.height) {
+                const dx = sim.toyPos.x - obs.x, dz = sim.toyPos.z - obs.z, dist = Math.hypot(dx, dz);
+                if (dist < obs.radius + 0.25 && dist > 0.001) {
+                  const nx = dx / dist, nz = dz / dist;
+                  sim.toyPos.x = obs.x + nx * (obs.radius + 0.28);
+                  sim.toyPos.z = obs.z + nz * (obs.radius + 0.28);
+                  sim.toyVel.x = nx * Math.abs(sim.toyVel.x) * 0.55;
+                  sim.toyVel.z = nz * Math.abs(sim.toyVel.z) * 0.55;
+                }
+              }
+            });
+
+            if (sim.toyPos.y <= 0.18) {
+              sim.toyPos.y = 0.18;
+              if (Math.abs(sim.toyVel.y) > 2.2 && toyKind === "ball") {
+                sim.toyVel.y = -sim.toyVel.y * 0.48;
+                sim.toyVel.x *= 0.72;
+                sim.toyVel.z *= 0.72;
+                spawnParticles(sim.toyPos.x, 0.1, sim.toyPos.z, "#bef264", 4);
+              } else {
+                sim.toyVel = { x: 0, y: 0, z: 0 };
+                sim.toyInFlight = false;
+                sim.toyOnGround = true;
+                spawnParticles(sim.toyPos.x, 0.1, sim.toyPos.z, "#86efac", 5);
+              }
+            }
+          }
+
+          const speedBonus = 0.85 + (diffusion.steps / 40) * 0.35;
+          if (sim.dogState === "idle") {
+            sim.dogTailPhase += dt * 6.5;
+            let diffYaw = Math.atan2(sim.aimPos.x - sim.dogPos.x, sim.aimPos.z - sim.dogPos.z) - sim.dogYaw;
+            while (diffYaw > Math.PI) diffYaw -= Math.PI * 2;
+            while (diffYaw < -Math.PI) diffYaw += Math.PI * 2;
+            sim.dogYaw += diffYaw * Math.min(1, dt * 4);
+            sim.dogPos.y = 0;
+          } else if (sim.dogState === "chasing" || sim.dogState === "returning") {
+            const goal = sim.dogState === "chasing" ? { x: sim.toyPos.x, z: sim.toyPos.z } : { x: 0, z: 4.8 };
+            const dx = goal.x - sim.dogPos.x, dz = goal.z - sim.dogPos.z, distToGoal = Math.hypot(dx, dz);
+            let steerX = distToGoal > 0.01 ? dx / distToGoal : 0;
+            let steerZ = distToGoal > 0.01 ? dz / distToGoal : 0;
+            OBSTACLES.forEach(obs => {
+              const ox = sim.dogPos.x - obs.x, oz = sim.dogPos.z - obs.z, od = Math.hypot(ox, oz), avoidR = obs.radius + 1.15;
+              if (od < avoidR && od > 0.001) {
+                const push = ((avoidR - od) / avoidR) * 1.85;
+                steerX += (ox / od) * push; steerZ += (oz / od) * push;
+              }
+            });
+            const steerLen = Math.hypot(steerX, steerZ) || 1;
+            steerX /= steerLen; steerZ /= steerLen;
+            const runSpeed = (sim.dogState === "chasing" ? 8.6 : 7.8) * speedBonus;
+            sim.dogPos.x += steerX * runSpeed * dt;
+            sim.dogPos.z += steerZ * runSpeed * dt;
+            sim.dogRunPhase += dt * 17 * speedBonus;
+            sim.dogTailPhase += dt * 14;
+            sim.dogPos.y = Math.abs(Math.sin(sim.dogRunPhase * 0.5)) * 0.14;
+            let dyaw = Math.atan2(steerX, steerZ) - sim.dogYaw;
+            while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+            while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+            sim.dogYaw += dyaw * Math.min(1, dt * 10);
+
+            if (sim.dogState === "chasing" && distToGoal < 0.95 && sim.toyPos.y < 1.35) {
+              sim.hasToyInMouth = true; sim.toyInFlight = false; sim.toyOnGround = false; sim.dogState = "returning";
+              spawnParticles(sim.dogPos.x, 0.3, sim.dogPos.z, "#fde047", 7);
+            } else if (sim.dogState === "returning" && distToGoal < 1.0) {
+              sim.hasToyInMouth = false; sim.toyOnGround = true; sim.toyPos = { x: 0.7, y: 0.2, z: 4.4 };
+              sim.dogState = "celebrating"; sim.celebrateTimer = 0.9; sim.score += 1;
+              spawnParticles(sim.dogPos.x, 0.8, sim.dogPos.z, "#facc15", 12);
+            }
+          } else if (sim.dogState === "celebrating") {
+            sim.celebrateTimer -= dt;
+            sim.dogTailPhase += dt * 22;
+            sim.dogPos.y = Math.abs(Math.sin(sim.celebrateTimer * 12)) * 0.32;
+            let dyaw = Math.PI - sim.dogYaw;
+            while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+            while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+            sim.dogYaw += dyaw * Math.min(1, dt * 8);
+            if (sim.celebrateTimer <= 0) { sim.dogPos.y = 0; sim.dogState = "idle"; }
+          }
+
+          for (let i = sim.particles.length - 1; i >= 0; i--) {
+            const p = sim.particles[i];
+            p.life += dt;
+            if (p.life >= p.maxLife) { sim.particles.splice(i, 1); continue; }
+            p.vy -= 9.5 * dt; p.x += p.vx * dt; p.y = Math.max(0.02, p.y + p.vy * dt); p.z += p.vz * dt;
+          }
+        }
+
+        ctx.clearRect(0, 0, width, height);
+        const horizonY = height * 0.33;
+
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
+        skyGrad.addColorStop(0, "#3b6ea5"); skyGrad.addColorStop(0.38, "#7da3c7");
+        skyGrad.addColorStop(0.72, "#f4b978"); skyGrad.addColorStop(1, "#fde4a8");
+        ctx.fillStyle = skyGrad; ctx.fillRect(0, 0, width, horizonY + 2);
+
+        const sunX = width * 0.82, sunY = horizonY * 0.62;
+        const coronaGrad = ctx.createRadialGradient(sunX, sunY, 6, sunX, sunY, width * 0.34);
+        coronaGrad.addColorStop(0, "rgba(255,251,224,0.98)"); coronaGrad.addColorStop(0.14, "rgba(254,215,102,0.62)");
+        coronaGrad.addColorStop(0.45, "rgba(251,146,60,0.22)"); coronaGrad.addColorStop(1, "rgba(251,146,60,0)");
+        ctx.fillStyle = coronaGrad; ctx.fillRect(0, 0, width, horizonY + 18);
+
+        sim.clouds.forEach(c => {
+          const cp = project(c.x, c.y, c.z), r = Math.max(10, 1.5 * cp.scale * c.scale);
+          const cGrad = ctx.createLinearGradient(cp.sx, cp.sy - r, cp.sx, cp.sy + r * 0.8);
+          cGrad.addColorStop(0, "rgba(255,248,225,0.92)"); cGrad.addColorStop(0.65, "rgba(254,215,170,0.82)"); cGrad.addColorStop(1, "rgba(217,155,130,0.68)");
+          ctx.fillStyle = cGrad; ctx.beginPath();
+          ctx.arc(cp.sx, cp.sy, r, 0, Math.PI * 2);
+          ctx.arc(cp.sx - r * 0.85, cp.sy + r * 0.18, r * 0.72, 0, Math.PI * 2);
+          ctx.arc(cp.sx + r * 0.9, cp.sy + r * 0.15, r * 0.78, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        ctx.fillStyle = "#5c7a52";
+        for (let i = 0; i <= 22; i++) {
+          ctx.beginPath(); ctx.arc((width / 22) * i, horizonY + 2, 12 + ((i * 19) % 11), Math.PI, 0); ctx.fill();
+        }
+
+        const lawnGrad = ctx.createLinearGradient(0, horizonY, 0, height);
+        lawnGrad.addColorStop(0, "#8fa858"); lawnGrad.addColorStop(0.22, "#658f44");
+        lawnGrad.addColorStop(0.6, "#467332"); lawnGrad.addColorStop(1, "#315723");
+        ctx.fillStyle = lawnGrad; ctx.fillRect(0, horizonY, width, height - horizonY);
+
+        for (let zStripe = 4; zStripe < WORLD_Z_MAX; zStripe += 4) {
+          const p1 = project(-28, 0, zStripe), p2 = project(28, 0, zStripe + 2);
+          ctx.fillStyle = "rgba(254,243,199,0.055)";
+          ctx.fillRect(0, p2.sy, width, Math.max(1, p1.sy - p2.sy));
+        }
+
+        ctx.save();
+        const pathGrad = ctx.createLinearGradient(0, horizonY, 0, height);
+        pathGrad.addColorStop(0, "#d8c39e"); pathGrad.addColorStop(0.5, "#c9b089"); pathGrad.addColorStop(1, "#b59a72");
+        ctx.fillStyle = pathGrad; ctx.beginPath();
+        for (let i = 0; i <= 22; i++) {
+          const wz = WORLD_Z_MIN + (i / 22) * (WORLD_Z_MAX - WORLD_Z_MIN);
+          const pL = project(Math.sin(wz * 0.16) * 2.8 - 1.55, 0, wz);
+          if (i === 0) ctx.moveTo(pL.sx, pL.sy); else ctx.lineTo(pL.sx, pL.sy);
+        }
+        for (let i = 22; i >= 0; i--) {
+          const wz = WORLD_Z_MIN + (i / 22) * (WORLD_Z_MAX - WORLD_Z_MIN);
+          const pR = project(Math.sin(wz * 0.16) * 2.8 + 1.55, 0, wz);
+          ctx.lineTo(pR.sx, pR.sy);
+        }
+        ctx.closePath(); ctx.fill(); ctx.restore();
+
+        ctx.save(); ctx.lineCap = "round";
+        grassBlades.forEach(b => {
+          if (Math.abs(b.x - Math.sin(b.z * 0.16) * 2.8) < 1.65) return;
+          const bp = project(b.x, 0, b.z);
+          if (bp.sx < -10 || bp.sx > width + 10 || bp.sy < horizonY + 2) return;
+          const sc = bp.scale, bh = Math.max(1.5, b.height * sc);
+          const sway = Math.sin(now * 0.0022 + b.x * 0.7 + b.z * 0.4) * 0.05 * sc;
+          ctx.strokeStyle = b.shade > 0.62 ? "rgba(190,214,92,0.55)" : b.shade > 0.28 ? "rgba(62,108,42,0.55)" : "rgba(32,64,24,0.52)";
+          ctx.lineWidth = Math.max(0.8, 0.022 * sc);
+          ctx.beginPath(); ctx.moveTo(bp.sx, bp.sy); ctx.lineTo(bp.sx + b.lean * sc + sway, bp.sy - bh); ctx.stroke();
+        });
+        ctx.restore();
+
+        if (!sim.toyInFlight && sim.dogState === "idle") {
+          const aimP = project(sim.aimPos.x, 0.01, sim.aimPos.z);
+          ctx.save(); ctx.strokeStyle = "rgba(254,240,138,0.88)"; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
+          ctx.beginPath(); ctx.ellipse(aimP.sx, aimP.sy, Math.max(8, 0.85 * aimP.scale), Math.max(3.5, 0.36 * aimP.scale), 0, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+        }
+
+        const renderList = OBSTACLES.map(obs => ({ z: obs.z, kind: "obs", obs }));
+        renderList.push({ z: sim.dogPos.z, kind: "dog" });
+        if (!sim.hasToyInMouth) renderList.push({ z: sim.toyPos.z, kind: "toy" });
+        renderList.sort((a, b) => b.z - a.z);
+
+        renderList.forEach(item => {
+          if (item.kind === "obs") drawObstacle(item.obs);
+          else if (item.kind === "dog") drawBorderCollie();
+          else {
+            const tp = project(sim.toyPos.x, sim.toyPos.y, sim.toyPos.z);
+            const hs = Math.max(0.35, 1 - sim.toyPos.y * 0.14);
+            drawShadow3D(sim.toyPos.x + 0.12, sim.toyPos.z + 0.08, 0.28 * hs, 0.22 * hs, 0.32 * hs);
+            drawToyAt(tp.sx, tp.sy, tp.scale, toyKind, sim.toySpin);
+          }
+        });
+
+        sim.particles.forEach(p => {
+          const pp = project(p.x, p.y, p.z);
+          ctx.save(); ctx.globalAlpha = Math.max(0, 1 - p.life / p.maxLife); ctx.fillStyle = p.color;
+          ctx.beginPath(); ctx.arc(pp.sx, pp.sy, Math.max(1.5, p.size * pp.scale), 0, Math.PI * 2); ctx.fill(); ctx.restore();
+        });
+
+        if (now - lastHud > 70) {
+          lastHud = now;
+          hudScore.textContent = String(sim.score);
+          hudDist.textContent = sim.lastThrowDist.toFixed(1) + " m";
+          hudStatus.textContent = sim.dogState === "chasing" ? "Chasing" : sim.dogState === "returning" ? "Returning" : sim.dogState === "celebrating" ? "Good boy!" : "Click lawn";
+        }
+
+        requestAnimationFrame(tick);
+      }
+
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>
